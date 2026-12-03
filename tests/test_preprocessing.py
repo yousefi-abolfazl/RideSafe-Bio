@@ -193,42 +193,47 @@ def test_numeric_seconds_pass_through_unchanged():
     out, _ = standardize_signal_frame(df, MAPPING, sampling_rate=FS)
     assert np.array_equal(out["time"].to_numpy(), df["t"].to_numpy())
 
-def test_clock_stamps_convert_to_relative_seconds():
-    from src.preprocessing import convert_clock_timestamps  # lands with T006
+def test_mcu_counter_stamps_convert_to_relative_seconds():
+    from src.preprocessing import convert_clock_timestamps
 
     stamps = [
         "16:06:01.213 12533899",
-        "16:06:01.224 12533809",
-        "16:06:01.238 12533819",
+        "16:06:01.224 12533909",
+        "16:06:01.238 12533919",
     ]
     values, meta = convert_clock_timestamps(pd.Series(stamps))
-    assert np.allclose(values, [0.0, 0.011, 0.025], atol=1e-9)
-    assert meta["time_format_detected"] == "clock_hhmmss"
+    assert np.allclose(values, [0.0, 0.010, 0.020], atol=1e-9)
+    assert meta["time_format_detected"] == "mcu_counter"
+    assert meta["time_base_used"] == "mcu_counter"
     assert meta["rows_in"] == meta["rows_out"] == 3
 
-def test_standardize_converts_clock_time_column():
-    df = _clock_frame(["00:00:00.000 0", "00:00:00.020 1", "00:00:00.040 2"])
+
+def test_standardize_converts_mcu_counter_time_column():
+    df = _clock_frame(["00:00:00.000 1000", "00:00:00.020 1010", "00:00:00.040 1020"])
     out, meta = standardize_signal_frame(df, CANONICAL_MAPPING, sampling_rate=FS)
-    assert np.allclose(out["time"].to_numpy(), [0.0, 0.02, 0.04])
-    assert meta["time_format_detected"] == "clock_hhmmss"
+    assert np.allclose(out["time"].to_numpy(), [0.0, 0.01, 0.02])
+    assert meta["time_format_detected"] == "mcu_counter"
+
 
 def test_conversion_metadata_keys_on_both_paths():
     df = make_frame([1.0], [1.0, 1.0, 1.0], duration=1.0)
     _, numeric_meta = standardize_signal_frame(df, MAPPING, sampling_rate=FS)
-    clock_meta = standardize_signal_frame(
-        _clock_frame(["00:00:00.000 0", "00:00:00.020 1"]), CANONICAL_MAPPING,
+    mcu_meta = standardize_signal_frame(
+        _clock_frame(["00:00:00.000 1000", "00:00:00.010 1010"]),
+        CANONICAL_MAPPING,
         sampling_rate=FS,
     )[1]
     expected = {
-        "time_format_detected", "rows_in", "rows_out", "tied_stamps",
-        "rollover_threshold_s", "time_column",
+        "time_format_detected", "time_base_used", "rows_in", "rows_out",
+        "tied_stamps", "rollover_threshold_s", "time_column",
     }
-    for meta in (numeric_meta, clock_meta):
+    for meta in (numeric_meta, mcu_meta):
         assert expected <= meta.keys()
     assert numeric_meta["time_format_detected"] == "seconds"
     assert numeric_meta["time_column"] == "t"
-    assert clock_meta["time_format_detected"] == "clock_hhmmss"
-    assert clock_meta["time_column"] == "time"
+    assert mcu_meta["time_format_detected"] == "mcu_counter"
+    assert mcu_meta["time_column"] == "time"
+
 
 def test_reference_recording_flows_through_filter_and_jerk():
     path = REFERENCE_FILES[2]  # سورتمه run 1
@@ -236,35 +241,40 @@ def test_reference_recording_flows_through_filter_and_jerk():
         pytest.skip(f"reference data missing: {path}")
     raw = pd.read_csv(path, sep=",", header=None)
     standardized, meta = standardize_signal_frame(raw, LOGGER_MAPPING)
-    assert meta["time_format_detected"] == "clock_hhmmss"
+    assert meta["time_format_detected"] == "mcu_counter"
     fs = meta["sampling_rate"]
     filtered = apply_butterworth_lowpass(standardized, CANONICAL_MAPPING, fs)
     jerk = calculate_jerk_rate(filtered, fs)
     verdict = evaluate_jerk_compliance(jerk, axis="az", device_class="general")
     assert {"compliant", "violation_intervals", "clause"} <= verdict.keys()
 
-# --- US2: timeline integrity on messy serial data -------------------------------
+
+# --- US2: timeline integrity on MCU counter serial data --------------------------
+
 
 def test_unsorted_rows_restore_order_and_count():
-    df = _clock_frame(["00:00:01.000 3", "00:00:00.000 1", "00:00:00.500 2"])
+    df = _clock_frame(["00:00:01.000 2000", "00:00:00.000 1000", "00:00:00.500 1500"])
     out, meta = standardize_signal_frame(df, CANONICAL_MAPPING, sampling_rate=FS)
     assert meta["rows_out"] == 3
     assert np.all(np.diff(out["time"].to_numpy()) >= 0)
     assert np.allclose(out["time"].to_numpy(), [0.0, 0.5, 1.0])
 
+
 def test_tied_stamps_kept_in_file_order():
-    df = _clock_frame(["00:00:01.000 5", "00:00:01.000 6", "00:00:02.000 7"])
+    df = _clock_frame(["00:00:01.000 1000", "00:00:01.000 1000", "00:00:02.000 2000"])
     out, meta = standardize_signal_frame(df, CANONICAL_MAPPING, sampling_rate=FS)
     assert len(out) == 3
     assert np.allclose(out["time"].to_numpy(), [0.0, 0.0, 1.0])
     assert meta["tied_stamps"] == 1
     assert np.all(np.diff(out["ax"].to_numpy()) > 0)  # stable: file order kept
 
+
 def test_small_backwards_jitter_sorts_without_loss():
-    df = _clock_frame(["00:00:02.000 2", "00:00:01.992 1"])
+    df = _clock_frame(["00:00:02.000 2000", "00:00:01.992 1992"])
     out, meta = standardize_signal_frame(df, CANONICAL_MAPPING, sampling_rate=FS)
     assert meta["rows_in"] == meta["rows_out"] == 2
     assert np.allclose(out["time"].to_numpy(), [0.0, 0.008])
+
 
 def test_reference_recordings_preserve_row_count():
     for path in REFERENCE_FILES:
@@ -276,46 +286,61 @@ def test_reference_recordings_preserve_row_count():
         assert np.all(np.diff(out["time"].to_numpy()) >= 0), path.name
         assert out["time"].iloc[0] == 0.0, path.name
 
+
 # --- US3: loud refusals instead of wrong verdicts --------------------------------
+
 
 def test_unparseable_stamp_error_names_line_and_grammar():
     from src.preprocessing import convert_clock_timestamps
 
     with pytest.raises(ValueError, match="line 2") as excinfo:
-        convert_clock_timestamps(pd.Series(["00:00:01.000", "not-a-time"]))
-    assert "HH:MM:SS" in str(excinfo.value)
+        convert_clock_timestamps(pd.Series(["00:00:01.000 1000", "not-a-time"]))
+    assert "mcu_counter" in str(excinfo.value)
+
+
+def test_counterless_wall_clock_stamp_is_refused():
+    from src.preprocessing import convert_clock_timestamps
+
+    with pytest.raises(ValueError, match="line 1"):
+        convert_clock_timestamps(pd.Series(["00:00:01.000", "00:00:01.010"]))
+
 
 def test_mixed_time_column_refused():
     from src.preprocessing import convert_clock_timestamps
 
     with pytest.raises(ValueError, match="[Mm]ixed"):
-        convert_clock_timestamps(pd.Series(["0.002", "00:00:01.000"]))
+        convert_clock_timestamps(pd.Series(["0.002", "00:00:01.000 1000"]))
+
 
 def test_broken_stamp_error_names_line():
-    df = _clock_frame(["00:00:01.000", "12:05", "00:00:02.000"])
+    df = _clock_frame(["00:00:01.000 1000", "12:05", "00:00:02.000 2000"])
     with pytest.raises(ValueError, match="line 2"):
         standardize_signal_frame(df, CANONICAL_MAPPING, sampling_rate=FS)
+
 
 def test_rollover_refused_and_threshold_override_honored():
     from src.preprocessing import convert_clock_timestamps
 
-    stamps = ["23:59:50.000 1", "00:00:10.000 2"]  # backwards jump ≈ −86380 s
+    stamps = ["23:59:50.000 90000000", "00:00:10.000 10000"]  # backwards jump ≈ −89990 s
     with pytest.raises(ValueError, match="rollover threshold is 60"):
         convert_clock_timestamps(pd.Series(stamps))
     values, meta = convert_clock_timestamps(
         pd.Series(stamps), rollover_threshold_s=1e5
     )
-    assert np.allclose(np.sort(values), [0.0, 86380.0], atol=1e-6)
-    assert values[0] > values[1]  # file order preserved, aligned to input rows
+    assert np.allclose(np.sort(values), [0.0, 89990.0], atol=1e-6)
+    assert values[0] > values[1]
     assert meta["rows_out"] == 2
+
 
 def test_invalid_rollover_threshold_raises():
     from src.preprocessing import convert_clock_timestamps
 
     with pytest.raises(ValueError, match="rollover_threshold_s"):
-        convert_clock_timestamps(pd.Series(["00:00:01.000"]), rollover_threshold_s=0.0)
+        convert_clock_timestamps(pd.Series(["00:00:01.000 1000"]), rollover_threshold_s=0.0)
+
 
 # --- Polish: conversion performance (SC-003) --------------------------------------
+
 
 def test_conversion_of_largest_reference_file_under_two_seconds():
     from src.preprocessing import convert_clock_timestamps
@@ -332,3 +357,62 @@ def test_conversion_of_largest_reference_file_under_two_seconds():
     assert elapsed < 2.0, f"conversion took {elapsed:.3f} s"
     assert len(values) == len(stamps)
     assert meta["rows_out"] == len(stamps)
+
+
+# --- Phase 2 regression tests (C2, C3, C6) ---------------------------------------
+
+
+def test_c3_steady_state_filter_eliminates_dc_startup_jerk_spike():
+    t = np.arange(int(2 * FS)) / FS
+    df = pd.DataFrame({
+        "time": t,
+        "ax": np.zeros_like(t),
+        "ay": np.zeros_like(t),
+        "az": np.full_like(t, 1.9),
+    })
+    flt = apply_butterworth_lowpass(df, CANONICAL_MAPPING, FS)
+    jerk = calculate_jerk_rate(flt, FS)
+    assert float(np.abs(jerk["jerk_az"]).max()) < 1e-9
+
+
+def test_c6_nan_and_inf_rejected_in_standardize_and_filter():
+    df = make_frame([1.0], [1.0, 1.0, 1.0], duration=0.5)
+    df.loc[5, "acc_z"] = np.nan
+    with pytest.raises(ValueError, match="row 6"):
+        standardize_signal_frame(df, MAPPING, sampling_rate=FS)
+    with pytest.raises(ValueError, match="row 6"):
+        apply_butterworth_lowpass(df, MAPPING, FS)
+
+    df_inf = make_frame([1.0], [1.0, 1.0, 1.0], duration=0.5)
+    df_inf.loc[2, "acc_x"] = np.inf
+    with pytest.raises(ValueError, match="row 3"):
+        standardize_signal_frame(df_inf, MAPPING, sampling_rate=FS)
+
+
+def test_c2_mcu_counter_ignores_wall_clock_jitter_and_splits_gaps():
+    from src.preprocessing import convert_clock_timestamps, prepare_uniform_segment
+
+    # Simulated 100 Hz MCU ms counter (+10 ms) with wall-clock serial jitter
+    stamps = [
+        "16:06:01.000 1000",
+        "16:06:01.002 1010",
+        "16:06:01.028 1020",
+        "16:06:01.030 1030",
+    ]
+    t_mcu, m_mcu = convert_clock_timestamps(pd.Series(stamps))
+    assert m_mcu["time_base_used"] == "mcu_counter"
+    assert np.allclose(t_mcu, [0.0, 0.01, 0.02, 0.03])
+
+    # Gap splitting (> 1.0 s) picks longest continuous segment and resamples uniformly
+    t_gapped = np.r_[np.arange(0, 0.5, 0.01), np.arange(100.0, 102.0, 0.01)]
+    df_gap = pd.DataFrame({
+        "time": t_gapped,
+        "ax": np.zeros_like(t_gapped),
+        "ay": np.zeros_like(t_gapped),
+        "az": np.ones_like(t_gapped),
+    })
+    seg, smeta = prepare_uniform_segment(df_gap)
+    assert smeta["segments_found"] == 2
+    assert smeta["dropped_segments"] == 1
+    assert smeta["max_gap_s"] > 90.0
+    assert abs(float(seg["time"].iloc[-1]) - 1.99) < 0.02

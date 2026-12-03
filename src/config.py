@@ -44,18 +44,29 @@ JERK_CLAUSE = "ISO 17929 §B.5"
 
 
 # ISO 17929 section B.4 / B.14: 0.2 g onset of dynamic perception and the
-
 # personal-restraint floor; used as the impulse detection threshold (A4).
-
 IMPULSE_MIN_AMPLITUDE_G = 0.2
 
+# ISO 17929 section B.4: minimum 20 ms gate duration to reject noise blips.
+IMPULSE_MIN_DURATION_S = 0.02
 
-
-# ISO 17929 section B.15: 5 g impulses may repeat only if the amplitude
-
-# falls to <= 2 g between them.
-
+# ISO 17929 section B.15: impulses with peaks >= 5 g may repeat only if the
+# amplitude falls to <= 2 g between them.
+REPEATABLE_IMPULSE_FLOOR_G = 5.0
 RECOVERY_THRESHOLD_G = 2.0
+
+# Internal chained-impulse valley-splitting parameters (ISO 17929 §B.4 / §B.15):
+# chained high-amplitude peaks that never drop below 0.2 g are split at valleys.
+VALLEY_SPLIT_HEIGHT_RATIO = 0.6
+VALLEY_SPLIT_MIN_DISTANCE = 5
+VALLEY_SPLIT_DISTANCE_DIVISOR = 10
+
+# Field-logger preprocessing thresholds (ingestion & uniform resampling):
+SEGMENT_GAP_THRESHOLD_S = 1.0
+ROLLOVER_THRESHOLD_S = 60.0
+MCU_COUNTER_UNIT_S = 0.001  # 1 ms per hardware tick (10 ticks = 10 ms = 100 Hz)
+GRAVITY_MS2_LOW_G = 7.5
+GRAVITY_MS2_HIGH_G = 12.5
 
 # ISO 17929 section B.15: example cumulative tolerance area of the Z-axis
 

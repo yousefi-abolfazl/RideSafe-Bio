@@ -482,7 +482,9 @@ def test_rb_datasets_classification():
     safe = pd.read_csv("data/data_safe_family.csv")
     peaks = {"+az": float(safe["az"].max()), "-az": 0.0}
     assessment = classify_risk_level(peaks)
-    assert assessment.overall_rb in ("RB-2", "RB-3")  # 1.57 g +az
+    assert assessment.per_axis_levels["-az"] == "RB-4"
+    assert assessment.per_axis_levels["+az"] == "RB-4"
+    assert assessment.overall_rb == "RB-4"  # C1: 1.57 g +az and 0.0 -az -> RB-4
 
 
 def test_risk_assessment_is_dataclass():
@@ -490,3 +492,87 @@ def test_risk_assessment_is_dataclass():
     assert isinstance(assessment, RiskAssessment)
     assert assessment.clause == "ISO 17929 Table B.1"
     assert assessment.extremity == "high"
+
+
+# --- Phase 2 regression tests (C1, C4, C5, C7, C8, M3, m1) -----------------------
+
+
+def test_c1_zero_negative_az_classifies_rb4():
+    assessment = classify_risk_level({"ax": 0.1, "ay": 0.05, "+az": 1.2, "-az": 0.0})
+    assert assessment.per_axis_levels["-az"] == "RB-4"
+    assert assessment.overall_rb == "RB-4"
+
+
+def test_c4_all_axes_jerk_catches_ax_and_ay_violations():
+    from src.iso17929_engine import evaluate_all_axes_jerk_compliance
+    from src.synthetic_gen import generate_trapezoid_pulse
+
+    raw = generate_trapezoid_pulse(
+        FS, 6.0, plateau_amplitude=1.5, ramp_rate_g_per_s=25.0,
+        start_time=1.0, hold_time=1.5, axis="ax",
+    )
+    flt = _filtered(raw)
+    jerk = calculate_jerk_rate(flt, FS)
+    verdict = evaluate_all_axes_jerk_compliance(jerk, device_class="extreme")
+    assert verdict["compliant"] is False
+    assert verdict["worst_axis"] == "ax"
+    assert verdict["max_jerk_g_per_s"] > 15.0
+    assert verdict["per_axis"]["az"]["compliant"] is True
+    assert any(v["axis"] == "ax" for v in verdict["violation_intervals"])
+
+
+def test_c5_dose_dataset_passes_3d_with_valley_split_exposure():
+    build_all_datasets()
+    frame = _filtered(pd.read_csv("data/data_cumulative_dose_violation.csv"))
+    result = evaluate_3d_combined_inequality(frame)
+    assert result["compliant"] is True
+    assert result["max_ratio_3d"] < 1.0
+    assert "adm_x" in result and "adm_y" in result and "adm_z" in result
+
+
+def test_c7_restraints_upper_g_and_true_duration():
+    from src.iso17929_engine import compute_restraint_durations
+    from src.synthetic_gen import generate_trapezoid_pulse
+
+    # ay = 1.5 g must NOT trigger the 0.2-0.5 passive band
+    rules = extract_restraint_requirements({"ay": 1.5}, durations={"ay>0.5": 0.5, "ay>1": 0.1})
+    passive = next(r for r in rules if r["condition"] == "y 0.2-0.5")
+    lap = next(r for r in rules if r["condition"].startswith("y > 0.5"))
+    assert passive["met"] is False
+    assert lap["met"] is False
+
+    # Brief 0.1 s ay=0.6 g bump inside a 60 s ride must NOT trigger > 30 s rule
+    bump = generate_trapezoid_pulse(
+        100.0, 60.0, plateau_amplitude=0.6, ramp_rate_g_per_s=4.0,
+        start_time=10.0, hold_time=0.1, axis="ay",
+    )
+    durs = compute_restraint_durations(bump)
+    assert durs["ay>0.5"] < 1.0
+    rules_bump = extract_restraint_requirements({"ay": 0.6}, durations=durs)
+    assert next(r for r in rules_bump if r["condition"].startswith("y > 0.5"))["met"] is False
+
+
+def test_c8_dose_recovery_reads_acceleration_not_jerk():
+    build_all_datasets()
+    frame = pd.read_csv("data/data_cumulative_dose_violation.csv")
+    impulses = detect_impulses(frame, axis="az")
+    # Inject a fake jerk_az column filled with zeros: recovery must STILL fail using az!
+    frame_with_jerk = frame.copy()
+    frame_with_jerk["jerk_az"] = 0.0
+    dose = compute_cumulative_dose(impulses, recovery_signal=frame_with_jerk)
+    assert dose["recovery_compliant"] is False
+
+
+def test_m3_duplicate_timestamps_no_zero_division_and_m1_no_rank_warning():
+    import warnings
+
+    dup = pd.DataFrame({
+        "time": [400.0] * 10 + [400.01, 400.02, 400.03, 400.04, 400.05],
+        "az": [0.0] * 10 + [0.5, 1.0, 1.0, 0.5, 0.0],
+    })
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        impulses = detect_impulses(dup, axis="az")
+    rank_warnings = [w for w in caught if "Polyfit" in str(w.message)]
+    assert rank_warnings == []
+    assert isinstance(impulses, list)

@@ -10,10 +10,10 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import (  # noqa: E402
-    apply_axis_settings,
     build_column_mapping,
     detect_delimiter,
     load_uploaded_file,
+    suggest_default_mapping,
 )
 
 
@@ -44,15 +44,23 @@ def test_build_column_mapping_rejects_unassigned():
         build_column_mapping({"time": "t", "ax": "", "ay": "y", "az": "z"})
 
 
-def test_apply_axis_inversion():
-    frame = pd.DataFrame({"time": [0.0, 1.0], "ax": [1.0, -1.0],
-                          "ay": [2.0, 2.0], "az": [0.0, 0.0]})
-    out = apply_axis_settings(frame, {"ax": True, "ay": False, "az": False})
-    assert np.allclose(out["ax"], [-1.0, 1.0])
-    assert np.allclose(out["ay"], [2.0, 2.0])
-    assert apply_axis_settings(frame, {"ax": False, "ay": False, "az": False})[
-        "ax"
-    ].equals(frame["ax"])
+def test_axis_inversion_through_pipeline():
+    from src.preprocessing import standardize_signal_frame
+
+    frame = pd.DataFrame({
+        "time": [0.0, 0.01, 0.02],
+        "ax": [1.0, -1.0, 0.5],
+        "ay": [2.0, 2.0, 2.0],
+        "az": [0.0, 0.0, 0.0],
+    })
+    out, meta = standardize_signal_frame(
+        frame,
+        {"time": "time", "ax": "ax", "ay": "ay", "az": "az"},
+        axis_inversions={"ax": True, "ay": False, "az": False},
+    )
+    assert np.allclose(out["ax"], [-1.0, 1.0, -0.5])
+    assert np.allclose(out["ay"], [2.0, 2.0, 2.0])
+    assert meta["axis_inversions"]["ax"] is True
 
 
 def test_load_uploaded_file_csv(tmp_path):
@@ -129,7 +137,7 @@ def test_time_series_structure(jerk_dataset_results):
     scatter_traces = [t for t in fig.data if t.type in ("scatter", "scattergl")]
     assert len(scatter_traces) == 4  # ax, ay, az + violation peak markers
 
-    markers = [t for t in fig.data if t.name == "Violations (B.5 / B.6)"]
+    markers = [t for t in fig.data if t.name == "Violations (§B.5 / §B.6)"]
     assert len(markers) == 1
 
     assert list(fig.layout.shapes) == []  # no full-height shapes anymore
@@ -142,7 +150,7 @@ def test_time_series_violation_peak_markers_on_jerk_dataset(jerk_dataset_results
 
     fig = plot_time_series(filtered, jerk_verdict, combined)
 
-    markers = [t for t in fig.data if t.name == "Violations (B.5 / B.6)"]
+    markers = [t for t in fig.data if t.name == "Violations (§B.5 / §B.6)"]
     assert len(markers) == 1
     marker_trace = markers[0]
 
@@ -425,7 +433,7 @@ def test_text_report_flags_failure_on_violating_dataset():
 
     assert "NON-COMPLIANT" in text
 
-    assert "FAIL] Jerk B.5" in text
+    assert "FAIL] Jerk §B.5" in text
 
 
 
@@ -467,3 +475,88 @@ def test_dashboard_tab_structure():
         "📈 Signal & Kinematics",
         "🧬 3D Biomechanics & Passport",
     )
+
+
+# --- Phase 2 regression & bilingual i18n tests (M1-M5, m3, m4, i18n) -------------
+
+
+def test_m1_tab_passport_block_present_and_m4_no_duplicate_exposure():
+    src = (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "with tab_passport:" in src
+    assert "_exposure(" not in src
+    assert "lookup_adm(" not in src
+
+
+def test_m2_headerless_field_imu_detected_and_mapped():
+    import io
+
+    sample = (
+        "16:06:01.213 12533899,0.108,0.029,-1.024,-0.43,0.37\n"
+        "16:06:01.224 12533909,0.109,0.028,-1.025,-0.43,0.43\n"
+    ).encode("utf-8")
+    df = load_uploaded_file(io.BytesIO(sample), "serial_test.txt")
+    assert len(df) == 2
+    assert df.attrs.get("headerless_detected") is True
+    mapping = suggest_default_mapping(list(df.columns))
+    assert mapping["time"] == "col_0 (time)"
+    assert mapping["ax"] == "col_1 (ax)"
+    assert mapping["ay"] == "col_2 (ay)"
+    assert mapping["az"] == "col_3 (az)"
+
+
+def test_m3_empty_upload_raises_clear_error():
+    import io
+
+    with pytest.raises(ValueError, match="empty"):
+        load_uploaded_file(io.BytesIO(b"   \n"), "empty.csv")
+
+
+def test_m4_speed_metadata_raises_rb_through_pipeline():
+    build_all_datasets()
+    raw = pd.read_csv("data/data_safe_family.csv")
+    from app import CANONICAL, run_evaluation_pipeline
+
+    res_no_spd = run_evaluation_pipeline(
+        raw, CANONICAL, None, None, {"ax": False, "ay": False, "az": False}, "family"
+    )
+    assert res_no_spd["assessment"].overall_rb == "RB-4"
+
+    res_fast = run_evaluation_pipeline(
+        raw, CANONICAL, None, None, {"ax": False, "ay": False, "az": False}, "family",
+        speed_mps=25.0,
+    )
+    assert res_fast["assessment"].acceleration_rb == "RB-4"
+    assert res_fast["assessment"].overall_rb == "RB-1"
+
+
+def test_i18n_en_fa_key_parity_and_bilingual_reports(safe_results):
+    from src.i18n import TRANSLATIONS, get_rtl_css, t
+
+    assert set(TRANSLATIONS["en"].keys()) == set(TRANSLATIONS["fa"].keys())
+    assert t("time_base_fixed", "fa") == "شمارنده سخت‌افزار (زمان نمونه‌برداری سنسور)"
+    assert "wall_clock" not in (Path(__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
+    assert "wall_clock" not in (Path(__file__).resolve().parents[1] / "src" / "preprocessing.py").read_text(encoding="utf-8")
+    assert "direction: rtl" in get_rtl_css()
+    assert "Vazirmatn" in get_rtl_css()
+
+    rep_fa = build_report(safe_results, lang="fa")
+    assert rep_fa["language"] == "fa"
+    assert rep_fa["signal"]["time_base"] == "mcu_counter"
+    txt_fa = build_text_report(safe_results, source_name="data_safe_family.csv", lang="fa")
+    assert "گزارش بازرسی" in txt_fa
+    assert "مبنای زمانی: شمارنده سخت‌افزار (زمان نمونه‌برداری سنسور)" in txt_fa
+    assert "RB-4" in txt_fa
+    assert "§B.5" in txt_fa
+    assert "g/s" in txt_fa
+
+
+def test_builtin_tochal_lightning_r1_gives_29_1_and_rb1():
+    from app import build_column_mapping, load_field_dataset, run_evaluation_pipeline, suggest_default_mapping
+
+    df = load_field_dataset("Lightning R1")
+    cmap = build_column_mapping(suggest_default_mapping(list(df.columns)))
+    res = run_evaluation_pipeline(
+        df, cmap, None, None, {"ax": False, "ay": False, "az": True}, "extreme"
+    )
+    assert round(res["jerk_verdict"]["max_jerk_g_per_s"], 1) == 29.1
+    assert res["assessment"].overall_rb == "RB-1"
