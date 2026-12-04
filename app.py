@@ -751,8 +751,6 @@ def render_dashboard() -> None:
             horizontal=True,
             key="lang",
         )
-        if lang == "fa":
-            st.markdown(get_rtl_css(), unsafe_allow_html=True)
 
         st.divider()
         st.header(t("sidebar_data_source", lang))
@@ -854,6 +852,9 @@ def render_dashboard() -> None:
                 step=10.0,
                 disabled=fs_mode != "manual",
             )
+
+    if lang == "fa":
+        st.markdown(get_rtl_css(), unsafe_allow_html=True)
 
     st.title(t("app_title", lang))
     st.caption(t("app_subtitle", lang))
