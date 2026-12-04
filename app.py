@@ -854,6 +854,7 @@ def render_dashboard() -> None:
             )
 
     if lang == "fa":
+        # Inject Persian RTL typography, responsive sidebar, and heading alignment CSS
         st.markdown(get_rtl_css(), unsafe_allow_html=True)
 
     st.title(t("app_title", lang))

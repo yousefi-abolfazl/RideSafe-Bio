@@ -543,6 +543,8 @@ def test_i18n_en_fa_key_parity_and_bilingual_reports(safe_results):
     assert "@media (min-width: 769px)" in rtl_css
     assert 'data-collapsed="true"' in rtl_css
     assert 'data-testid="stSidebarUserContent"' in rtl_css
+    assert 'data-testid="stHeadingWithActionElements"' in rtl_css
+    assert "text-align: right !important" in rtl_css
 
     rep_fa = build_report(safe_results, lang="fa")
     assert rep_fa["language"] == "fa"

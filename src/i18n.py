@@ -474,12 +474,46 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"
 /* Content-scoped RTL on ALL viewports (main dashboard + inner sidebar widgets) */
 [data-testid="stMainBlockContainer"],
 [data-testid="stSidebarUserContent"],
-.stMarkdown, .stAlert, .stMetric, .stTabs, .stRadio, .stSelectbox, .stCheckbox,
+.stMarkdown, .stHeading, .stAlert, .stMetric, .stTabs, .stRadio, .stSelectbox, .stCheckbox,
 .stNumberInput, .stButton, .stDownloadButton, .stFileUploader,
-[data-testid="stExpander"] {
+[data-testid="stExpander"], [data-testid="stHeading"],
+[data-testid="stHeadingWithActionElements"] {
     direction: rtl;
     text-align: right;
     font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif !important;
+}
+
+/* Force all headings (main + sidebar) full-width & right-aligned in RTL */
+[data-testid="stElementContainer"]:has([data-testid="stHeading"]),
+[data-testid="stElementContainer"]:has([data-testid="stHeadingWithActionElements"]),
+[data-testid="stHeading"],
+[data-testid="stHeadingWithActionElements"],
+[data-testid="stMainBlockContainer"] h1,
+[data-testid="stMainBlockContainer"] h2,
+[data-testid="stMainBlockContainer"] h3,
+[data-testid="stMainBlockContainer"] h4,
+[data-testid="stMainBlockContainer"] h5,
+[data-testid="stMainBlockContainer"] h6,
+[data-testid="stSidebarUserContent"] h1,
+[data-testid="stSidebarUserContent"] h2,
+[data-testid="stSidebarUserContent"] h3,
+[data-testid="stSidebarUserContent"] h4,
+[data-testid="stSidebarUserContent"] h5,
+[data-testid="stSidebarUserContent"] h6 {
+    width: 100% !important;
+    direction: rtl !important;
+    text-align: right !important;
+    justify-content: flex-start !important;
+    font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif !important;
+}
+[data-testid="stHeaderActionElements"] {
+    margin-left: 0 !important;
+    margin-right: 0.5rem !important;
+}
+[data-testid="stMarkdownContainer"] ul,
+[data-testid="stMarkdownContainer"] ol {
+    direction: rtl !important;
+    text-align: right !important;
 }
 
 /* Never let a collapsed sidebar leak a narrow sliver or stray resize handle */
