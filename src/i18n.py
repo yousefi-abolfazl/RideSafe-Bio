@@ -450,21 +450,74 @@ def format_friendly_error(exc: Exception, lang: str = "en") -> str:
 
 
 def get_rtl_css() -> str:
-    """CSS injection for Persian RTL layout with Vazirmatn typography."""
+    """CSS injection for Persian RTL layout with Vazirmatn typography.
+
+    Keeps Streamlit's outer responsive sidebar shell in native LTR on mobile
+    (<= 768px) because Streamlit collapses the sidebar via physical LTR
+    `transform: translateX(-sidebarWidth)`. Applying `direction: rtl` to
+    `html`/`stAppViewContainer` on narrow viewports anchors the sidebar on the
+    right while its collapse transform still shifts it left across the screen,
+    leaving a ~40px sliver with vertically wrapped characters. All inner
+    content (main block + sidebar controls) stays RTL across all viewports,
+    and desktop (>= 769px) keeps the sidebar cleanly on the right with a
+    matching RTL collapse guard.
+    """
     return """
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;600;700;800&display=swap');
+
+/* Typography across the app without disturbing Streamlit's outer layout shell */
 html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stSidebar"] {
+    font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif !important;
+}
+
+/* Content-scoped RTL on ALL viewports (main dashboard + inner sidebar widgets) */
+[data-testid="stMainBlockContainer"],
+[data-testid="stSidebarUserContent"],
+.stMarkdown, .stAlert, .stMetric, .stTabs, .stRadio, .stSelectbox, .stCheckbox,
+.stNumberInput, .stButton, .stDownloadButton, .stFileUploader,
+[data-testid="stExpander"] {
     direction: rtl;
     text-align: right;
     font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif !important;
 }
-.stMarkdown, .stAlert, .stMetric, .stRadio, .stSelectbox, .stCheckbox,
-.stNumberInput, .stButton, .stDownloadButton, [data-testid="stExpander"] {
-    direction: rtl;
-    text-align: right;
-    font-family: 'Vazirmatn', 'Tahoma', 'Segoe UI', sans-serif !important;
+
+/* Never let a collapsed sidebar leak a narrow sliver or stray resize handle */
+section[data-testid="stSidebar"][data-collapsed="true"],
+section[data-testid="stSidebar"][aria-expanded="false"] {
+    visibility: hidden !important;
+    pointer-events: none !important;
+    overflow: hidden !important;
 }
+
+/* Desktop (>= 769px): place sidebar on the right and mirror its collapse direction */
+@media (min-width: 769px) {
+    [data-testid="stAppViewContainer"] {
+        direction: rtl;
+    }
+    section[data-testid="stSidebar"] {
+        direction: rtl;
+        text-align: right;
+    }
+    section[data-testid="stSidebar"][data-collapsed="true"],
+    section[data-testid="stSidebar"][aria-expanded="false"] {
+        transform: translateX(100%) !important;
+    }
+}
+
+/* Mobile / narrow screens (<= 768px): keep Streamlit's native LTR drawer geometry */
+@media (max-width: 768px) {
+    html, body, .stApp, [data-testid="stAppViewContainer"],
+    section[data-testid="stSidebar"], [data-testid="stSidebarContent"],
+    [data-testid="stHeader"] {
+        direction: ltr !important;
+    }
+    [data-testid="stSidebarUserContent"] {
+        direction: rtl !important;
+        text-align: right !important;
+    }
+}
+
 [data-testid="stMetricValue"], [data-testid="stMetricDelta"], code, pre {
     direction: ltr;
     unicode-bidi: embed;

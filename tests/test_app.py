@@ -538,6 +538,11 @@ def test_i18n_en_fa_key_parity_and_bilingual_reports(safe_results):
     assert "wall_clock" not in (Path(__file__).resolve().parents[1] / "src" / "preprocessing.py").read_text(encoding="utf-8")
     assert "direction: rtl" in get_rtl_css()
     assert "Vazirmatn" in get_rtl_css()
+    rtl_css = get_rtl_css()
+    assert "@media (max-width: 768px)" in rtl_css
+    assert "@media (min-width: 769px)" in rtl_css
+    assert 'data-collapsed="true"' in rtl_css
+    assert 'data-testid="stSidebarUserContent"' in rtl_css
 
     rep_fa = build_report(safe_results, lang="fa")
     assert rep_fa["language"] == "fa"
