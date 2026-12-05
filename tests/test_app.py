@@ -470,11 +470,50 @@ def test_dashboard_tab_structure():
     from app import TAB_TITLES
 
     assert TAB_TITLES == (
-        "📁 Data Overview",
-        "🚦 Overall Safety Check",
-        "📈 Signal & Kinematics",
-        "🧬 3D Biomechanics & Passport",
+        "1. Data & Setup",
+        "2. Overall Verdict",
+        "3. Criterion Details",
+        "4. Charts & 3D Ellipsoid",
+        "5. Restraints & Passport",
     )
+
+
+def test_v2_ui_helpers_cards_summary_2d_and_css(safe_results):
+    from app import (
+        APP_VERSION,
+        build_ellipsoid_summary_html,
+        build_overall_cards_html,
+        plot_2d_projections,
+    )
+    from src.i18n import get_app_css
+
+    assert APP_VERSION == "2.0.0"
+
+    cards_en = build_overall_cards_html(safe_results, "data_safe_family.csv", "family", lang="en")
+    assert "rs-card-grid" in cards_en
+    assert "§B.5" in cards_en
+    assert "§B.15" in cards_en
+    assert "§B.6" in cards_en
+    assert "Table B.1" in cards_en
+    assert "MCU hardware counter" in cards_en
+    assert "data_safe_family.csv" in cards_en
+
+    cards_fa = build_overall_cards_html(safe_results, "Alpine R2", "extreme", lang="fa")
+    assert "شمارنده سخت‌افزار" in cards_fa
+    assert "Alpine R2" in cards_fa
+
+    summary = build_ellipsoid_summary_html(safe_results["filtered"], safe_results["combined"], lang="en")
+    assert "Peak R_3D" in summary
+    assert "Samples Outside" in summary
+
+    fig2d = plot_2d_projections(safe_results["filtered"], safe_results["combined"], lang="en")
+    assert len(fig2d.data) == 9  # 3 planes x (unit circle + inside + outside)
+
+    css_en = get_app_css("en")
+    css_fa = get_app_css("fa")
+    assert "grid-template-columns: repeat(4" in css_en
+    assert "grid-template-columns: repeat(2" in css_en  # 2x2 mobile cards
+    assert "direction: rtl" in css_fa
 
 
 # --- Phase 2 regression & bilingual i18n tests (M1-M5, m3, m4, i18n) -------------

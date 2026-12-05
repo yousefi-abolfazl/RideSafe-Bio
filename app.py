@@ -32,6 +32,7 @@ from src.i18n import (
     LANGUAGE_LABELS,
     SUPPORTED_LANGUAGES,
     format_friendly_error,
+    get_app_css,
     get_rtl_css,
     t,
     translate_extremity,
@@ -56,11 +57,19 @@ from src.preprocessing import (
 
 CANONICAL = {"time": TIME_COLUMN, "ax": "ax", "ay": "ay", "az": "az"}
 
+_VERSION_FILE = Path(__file__).resolve().parent / "VERSION"
+APP_VERSION = (
+    _VERSION_FILE.read_text(encoding="utf-8").strip()
+    if _VERSION_FILE.is_file()
+    else "2.0.0"
+)
+
 TAB_TITLES = (
-    t("tab_overview", "en"),
-    t("tab_overall", "en"),
-    t("tab_signal", "en"),
-    t("tab_passport", "en"),
+    t("tab_setup", "en"),
+    t("tab_overall_v2", "en"),
+    t("tab_details", "en"),
+    t("tab_charts", "en"),
+    t("tab_passport_v2", "en"),
 )
 
 AXIS_GUIDE_PATH = Path(__file__).resolve().parent / "assets" / "axis_guide.png"
@@ -204,33 +213,264 @@ def build_risk_badge_html(
     """HTML for the big RB badge (client-approved palette; red reserved for FAIL)."""
     ext_label = translate_extremity(extremity, lang)
     subtitle = t("badge_extremity", lang, extremity=ext_label)
+    dir_val = "rtl" if lang == "fa" else "ltr"
     return (
         f'<div style="display:inline-flex;align-items:center;gap:14px;'
-        f'padding:10px 22px;border-radius:12px;background:{color}1a;'
-        f'border:2px solid {color};margin:4px 0;">'
-        f'<span style="font-size:34px;font-weight:800;color:{color};direction:ltr;">'
+        f'padding:10px 20px;border-radius:12px;background:{color}1a;'
+        f'border:1.5px solid {color};margin:4px 0;direction:{dir_val};">'
+        f'<span style="font-size:28px;font-weight:800;padding:2px 12px;'
+        f'border-radius:999px;background:{color};color:#ffffff;direction:ltr;">'
         f'{level}</span>'
         f'<span style="font-size:15px;font-weight:600;'
-        f'letter-spacing:0.5px;color:{color};">'
+        f'color:var(--text-color, {color});">'
         f'{subtitle}</span></div>'
     )
 
 
-def build_compliance_banner_html(compliant: bool, lang: str = "en") -> str:
-    """HTML for the overall PASS/FAIL banner (red reserved for FAIL)."""
-    if compliant:
-        return (
-            '<div style="padding:14px 24px;border-radius:12px;'
-            'background:#2e7d321a;border:2px solid #2e7d32;'
-            'font-size:21px;font-weight:800;color:#2e7d32;margin:4px 0;">'
-            f'{t("compliance_pass_html", lang)}</div>'
+def build_compliance_banner_html(
+    compliant: bool,
+    lang: str = "en",
+    source_name: str | None = None,
+    device_class: str | None = None,
+    time_base: str | None = None,
+) -> str:
+    """HTML for the full-width PASS/FAIL verdict banner (with run & MCU metadata)."""
+    cls = "is-pass" if compliant else "is-fail"
+    accent = "#2e7d32" if compliant else "#b71c1c"
+    symbol = "&#10004;" if compliant else "&#10006;"
+    raw_label = t("compliance_pass_html" if compliant else "compliance_fail_html", lang)
+    clean_label = raw_label.replace("&#10004;", "").replace("&#10006;", "").strip()
+    meta_chips: list[str] = []
+    if source_name:
+        meta_chips.append(
+            f'<span class="rs-meta-chip">{t("verdict_meta_run", lang, source=source_name)}</span>'
         )
-    return (
-        '<div style="padding:14px 24px;border-radius:12px;'
-        'background:#b71c1c1a;border:2px solid #b71c1c;'
-        'font-size:21px;font-weight:800;color:#b71c1c;margin:4px 0;">'
-        f'{t("compliance_fail_html", lang)}</div>'
+    if device_class:
+        meta_chips.append(
+            f'<span class="rs-meta-chip">{t("verdict_meta_class", lang, dclass=device_class)}</span>'
+        )
+    if time_base:
+        meta_chips.append(
+            f'<span class="rs-meta-chip">{t("verdict_meta_timebase", lang, time_base=time_base)}</span>'
+        )
+    meta_html = (
+        f'<div class="rs-verdict-meta">{"".join(meta_chips)}</div>' if meta_chips else ""
     )
+    return (
+        f'<div class="rs-verdict-banner {cls}" style="border-color:{accent};">'
+        f'<div class="rs-verdict-main">'
+        f'<span class="rs-verdict-dot" style="background:{accent};">{symbol}</span>'
+        f'<span>{clean_label}</span></div>'
+        f'{meta_html}</div>'
+    )
+
+
+def build_header_html(lang: str = "en") -> str:
+    """Workspace header bar with brand name, ISO tagline, and version badge."""
+    ver = t("version_badge", lang, version=APP_VERSION)
+    return (
+        '<div class="rs-header">'
+        f'<div><h1 class="rs-header-title">{t("app_brand", lang)}</h1>'
+        f'<p class="rs-header-sub">{t("app_tagline", lang)}</p></div>'
+        f'<span class="rs-version-chip">{ver}</span>'
+        '</div>'
+    )
+
+
+def build_stepper_html(lang: str = "en", has_data: bool = False) -> str:
+    """5-step inspection workflow progress rail."""
+    steps = [
+        ("1", t("step_1_short", lang), True),
+        ("2", t("step_2_short", lang), has_data),
+        ("3", t("step_3_short", lang), has_data),
+        ("4", t("step_4_short", lang), has_data),
+        ("5", t("step_5_short", lang), has_data),
+    ]
+    pills = []
+    for num, label, ready in steps:
+        cls = "rs-step-pill is-ready" if ready else "rs-step-pill"
+        clean_label = label.split(". ", 1)[-1] if ". " in label else label
+        pills.append(
+            f'<div class="{cls}"><span class="rs-step-dot">{num}</span>'
+            f'<span>{clean_label}</span></div>'
+        )
+    return f'<div class="rs-stepper" aria-label="{t("stepper_label", lang)}">{"".join(pills)}</div>'
+
+
+def build_chart_guide_html(
+    title: str,
+    body: str,
+    legend_items: list[tuple[str, str]] | None = None,
+    lang: str = "en",
+) -> str:
+    """Self-explanatory guide box above or beside a chart/section."""
+    legend_html = ""
+    if legend_items:
+        chips = "".join(
+            f'<span class="rs-legend-item">'
+            f'<span class="rs-swatch" style="background:{color};"></span>'
+            f'<span>{label}</span></span>'
+            for color, label in legend_items
+        )
+        legend_html = f'<div class="rs-legend-row">{chips}</div>'
+    return (
+        '<div class="rs-guide-box">'
+        f'<div class="rs-guide-title">{title}</div>'
+        f'<p class="rs-guide-body">{body}</p>'
+        f'{legend_html}</div>'
+    )
+
+
+def build_overall_cards_html(
+    results: dict,
+    active_source_name: str,
+    device_class: str,
+    lang: str = "en",
+) -> str:
+    """Render the 4 equal-height Overall Safety Check cards + final verdict banner."""
+    jerk_verdict = results["jerk_verdict"]
+    dose = results["dose"]
+    combined = results["combined"]
+    assessment: RiskAssessment = results["assessment"]
+
+    pass_txt = t("status_pass", lang)
+    fail_txt = t("status_fail", lang)
+
+    jerk_ok = bool(jerk_verdict["compliant"])
+    dose_ok = bool(dose["dose_compliant"] and dose["recovery_compliant"])
+    ell_ok = bool(combined["compliant"])
+    overall_ok = jerk_ok and dose_ok and ell_ok
+
+    rec_status = t("status_ok" if dose["recovery_compliant"] else "status_violated", lang)
+    rb_color = RB_BADGE_COLORS.get(assessment.overall_rb, "#6a1b9a")
+    ext_label = translate_extremity(assessment.extremity, lang)
+    test_label = t(
+        "test_required_yes" if assessment.test_required else "test_required_no", lang
+    )
+
+    def _card(title: str, clause: str, pill_text: str, tone_cls: str, pill_cls: str,
+              line1: str, line2: str, custom_border: str = "", custom_bg: str = "",
+              custom_pill_bg: str = "") -> str:
+        style_parts = []
+        if custom_border:
+            style_parts.append(f"border-color:{custom_border}")
+        if custom_bg:
+            style_parts.append(f"background:{custom_bg}")
+        card_style = f' style="{";".join(style_parts)}"' if style_parts else ""
+        pill_style = f' style="background:{custom_pill_bg}"' if custom_pill_bg else ""
+        return (
+            f'<div class="rs-status-card {tone_cls}"{card_style}>'
+            f'<div class="rs-card-head">'
+            f'<span class="rs-card-title">{title}</span>'
+            f'<span class="rs-card-clause">{clause}</span></div>'
+            f'<div class="rs-status-pill {pill_cls}"{pill_style}>{pill_text}</div>'
+            f'<div class="rs-card-details">'
+            f'<div>{line1}</div>'
+            f'<div class="rs-card-detail-sub">{line2}</div></div></div>'
+        )
+
+    c1 = _card(
+        t("card_jerk_title", lang),
+        t("card_jerk_clause", lang),
+        pass_txt if jerk_ok else fail_txt,
+        "tone-pass" if jerk_ok else "tone-fail",
+        "pill-pass" if jerk_ok else "pill-fail",
+        t("card_jerk_line1", lang, max_jerk=jerk_verdict["max_jerk_g_per_s"], axis=jerk_verdict["worst_axis"]),
+        t("card_jerk_line2", lang, limit=jerk_verdict["active_limit_g_per_s"], dclass=device_class),
+    )
+    c2 = _card(
+        t("card_dose_title", lang),
+        t("card_dose_clause", lang),
+        pass_txt if dose_ok else fail_txt,
+        "tone-pass" if dose_ok else "tone-fail",
+        "pill-pass" if dose_ok else "pill-fail",
+        t("card_dose_line1", lang, dose=dose["total_dose_g_s"], tol=dose["tolerance_g_s"]),
+        t("card_dose_line2", lang, rec_status=rec_status),
+    )
+    c3 = _card(
+        t("card_ellipsoid_title", lang),
+        t("card_ellipsoid_clause", lang),
+        pass_txt if ell_ok else fail_txt,
+        "tone-pass" if ell_ok else "tone-fail",
+        "pill-pass" if ell_ok else "pill-fail",
+        t("card_ellipsoid_line1", lang, max_r3d=combined["max_ratio_3d"]),
+        t("card_ellipsoid_line2", lang, viols=len(combined["triaxial_violations"]), excl=len(combined["excluded_transients"])),
+    )
+    c4 = _card(
+        t("card_rb_title", lang),
+        t("card_rb_clause", lang),
+        assessment.overall_rb,
+        "",
+        "",
+        t("card_rb_line1", lang, extremity=ext_label),
+        t("card_rb_line2", lang, test_status=test_label),
+        custom_border=rb_color,
+        custom_bg=f"{rb_color}14",
+        custom_pill_bg=rb_color,
+    )
+
+    banner = build_compliance_banner_html(
+        overall_ok,
+        lang=lang,
+        source_name=active_source_name,
+        device_class=device_class,
+        time_base=t("time_base_fixed", lang),
+    )
+    return f'<div class="rs-card-grid">{c1}{c2}{c3}{c4}</div>{banner}'
+
+
+def build_ellipsoid_summary_html(
+    filtered: pd.DataFrame, combined: dict, lang: str = "en"
+) -> str:
+    """Compact text summary bar for the 3D ellipsoid (peak R_3D, status, outside count, exempt)."""
+    ratios = combined["sample_ratios"]["ratio_3d"].to_numpy(dtype=float)
+    total_n = int(ratios.size)
+    outside_n = int(np.sum(ratios > 1.0))
+    pct = (100.0 * outside_n / total_n) if total_n > 0 else 0.0
+    ell_ok = bool(combined["compliant"])
+    status_txt = t("status_pass" if ell_ok else "status_fail", lang)
+    pill_cls = "pill-pass" if ell_ok else "pill-fail"
+    out_fmt = t("ellipsoid_outside_fmt", lang, outside=outside_n, total=total_n, pct=pct)
+    excl_n = len(combined["excluded_transients"])
+    return (
+        '<div class="rs-ellipsoid-summary">'
+        f'<div class="rs-summary-cell"><div class="rs-summary-lbl">{t("ellipsoid_sum_peak", lang)}</div>'
+        f'<div class="rs-summary-val">{combined["max_ratio_3d"]:.3f}</div></div>'
+        f'<div class="rs-summary-cell"><div class="rs-summary-lbl">{t("ellipsoid_sum_status", lang)}</div>'
+        f'<div class="rs-summary-val"><span class="rs-status-pill {pill_cls}" '
+        f'style="font-size:0.80rem;padding:2px 10px;margin:0;">{status_txt}</span></div></div>'
+        f'<div class="rs-summary-cell"><div class="rs-summary-lbl">{t("ellipsoid_sum_outside", lang)}</div>'
+        f'<div class="rs-summary-val">{out_fmt}</div></div>'
+        f'<div class="rs-summary-cell"><div class="rs-summary-lbl">{t("ellipsoid_sum_exempt", lang)}</div>'
+        f'<div class="rs-summary-val">{excl_n}</div></div>'
+        '</div>'
+    )
+
+
+def build_restraint_checklist_html(restraints: list[dict], lang: str = "en") -> str:
+    """Flat 6-rule restraint checklist showing active vs. not-triggered status."""
+    rows = []
+    for rule in restraints:
+        active = bool(rule.get("met"))
+        req_text = translate_restraint(rule["requirement"], lang)
+        cond_display = str(rule["condition"]).replace("ax(|)", "|ax|").replace("ax(+)", "+ax")
+        row_cls = "rs-restraint-row is-active" if active else "rs-restraint-row"
+        badge_cls = "rs-badge-sm is-req" if active else "rs-badge-sm is-idle"
+        badge_txt = t(
+            "restraint_status_active" if active else "restraint_status_inactive", lang
+        )
+        rows.append(
+            f'<div class="{row_cls}">'
+            f'<div><div class="rs-restraint-name">{req_text}</div>'
+            f'<div class="rs-restraint-cond">{cond_display} · {rule["clause"]}</div></div>'
+            f'<span class="{badge_cls}">{badge_txt}</span></div>'
+        )
+    return f'<div class="rs-restraint-list">{"".join(rows)}</div>'
+
+
+def build_next_step_html(message: str, lang: str = "en") -> str:
+    """Quiet next-step cue at the bottom of a tab."""
+    return f'<div class="rs-next-step"><strong>{t("next_step_prefix", lang)}</strong> {message}</div>'
 
 
 def build_per_axis_table(
@@ -526,13 +766,23 @@ def plot_time_series(
         )
     )
 
-    fig.update_xaxes(rangeslider=dict(visible=False))
+    fig.update_xaxes(
+        rangeslider=dict(visible=False),
+        gridcolor="rgba(128,140,160,0.20)",
+        zerolinecolor="rgba(128,140,160,0.35)",
+    )
+    fig.update_yaxes(
+        gridcolor="rgba(128,140,160,0.20)",
+        zerolinecolor="rgba(128,140,160,0.35)",
+    )
     fig.update_layout(
         xaxis_title=t("ts_xaxis", lang),
         yaxis_title=t("ts_yaxis", lang),
-        height=420,
-        margin=dict(l=40, r=20, t=30, b=30),
-        legend_orientation="h",
+        height=430,
+        margin=dict(l=48, r=20, t=44, b=40),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
     )
     return fig
 
@@ -567,7 +817,7 @@ def plot_3d_ellipsoid(
             z=az[inside],
             mode="markers",
             name=t("ellipsoid_inside", lang),
-            marker=dict(size=2.5, color="rgba(44,160,44,0.55)", colorbar=None),
+            marker=dict(size=2.8, color="rgba(22,163,74,0.68)", colorbar=None),
         )
     )
     fig.add_trace(
@@ -577,7 +827,7 @@ def plot_3d_ellipsoid(
             z=az[~inside],
             mode="markers",
             name=t("ellipsoid_outside", lang),
-            marker=dict(size=3.5, color="rgba(214,39,40,0.85)", symbol="x"),
+            marker=dict(size=4.2, color="rgba(220,38,38,0.92)", symbol="x"),
         )
     )
 
@@ -599,21 +849,133 @@ def plot_3d_ellipsoid(
             x=xs.ravel(),
             y=ys.ravel(),
             z=zs.ravel(),
-            opacity=0.25,
-            color="#1f77b4",
+            alphahull=0,
+            opacity=0.20,
+            color="#2563eb",
             name=t("ellipsoid_envelope", lang),
             hoverinfo="name",
         )
     )
+    axis_style = dict(
+        backgroundcolor="rgba(0,0,0,0)",
+        gridcolor="rgba(128,140,160,0.28)",
+        zerolinecolor="rgba(128,140,160,0.45)",
+    )
     fig.update_layout(
         scene=dict(
-            xaxis_title="ax (g)",
-            yaxis_title="ay (g)",
-            zaxis_title="az (g)",
+            xaxis=dict(title="ax (g)", **axis_style),
+            yaxis=dict(title="ay (g)", **axis_style),
+            zaxis=dict(title="az (g)", **axis_style),
+            bgcolor="rgba(0,0,0,0)",
+            camera=dict(eye=dict(x=1.55, y=1.55, z=1.12)),
         ),
-        height=500,
-        margin=dict(l=0, r=0, t=20, b=0),
-        legend_orientation="h",
+        height=470,
+        margin=dict(l=0, r=0, t=12, b=0),
+        paper_bgcolor="rgba(0,0,0,0)",
+        legend=dict(orientation="h", yanchor="top", y=0.99, xanchor="left", x=0),
+    )
+    return fig
+
+
+def plot_2d_projections(
+    filtered: pd.DataFrame,
+    combined: dict,
+    max_points: int = 5000,
+    lang: str = "en",
+) -> "go.Figure":
+    """Normalized 2D pairwise plane views (XY, XZ, YZ) vs. unit circle (R_2D = 1.0)."""
+    import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
+
+    ratio_full = combined["sample_ratios"]["ratio_3d"].to_numpy(dtype=float)
+    adm_x = np.asarray(combined.get("adm_x", combined.get("_adm_x")), dtype=float)
+    adm_y = np.asarray(combined.get("adm_y", combined.get("_adm_y")), dtype=float)
+    adm_z = np.asarray(combined.get("adm_z", combined.get("_adm_z")), dtype=float)
+
+    stride = max(int(np.ceil(len(filtered) / max_points)), 1)
+    nx = (filtered["ax"].to_numpy(dtype=float) / adm_x)[::stride]
+    ny = (filtered["ay"].to_numpy(dtype=float) / adm_y)[::stride]
+    nz = (filtered["az"].to_numpy(dtype=float) / adm_z)[::stride]
+    ratio = ratio_full[::stride]
+    inside = ratio <= 1.0
+
+    pw = combined.get("pairwise_results", {})
+    titles = (
+        f"XY (max R_2D = {pw.get('XY', {}).get('max_ratio', 0.0):.2f})",
+        f"XZ (max R_2D = {pw.get('XZ', {}).get('max_ratio', 0.0):.2f})",
+        f"YZ (max R_2D = {pw.get('YZ', {}).get('max_ratio', 0.0):.2f})",
+    )
+    fig = make_subplots(rows=1, cols=3, subplot_titles=titles, horizontal_spacing=0.08)
+
+    theta = np.linspace(0, 2 * np.pi, 120)
+    cx, cy = np.cos(theta), np.sin(theta)
+    planes = [
+        (1, nx, ny, "ax / adm_x", "ay / adm_y"),
+        (2, nx, nz, "ax / adm_x", "az / adm_z"),
+        (3, ny, nz, "ay / adm_y", "az / adm_z"),
+    ]
+    for col, px, py, xl, yl in planes:
+        show = col == 1
+        fig.add_trace(
+            go.Scatter(
+                x=cx,
+                y=cy,
+                mode="lines",
+                name=t("proj2d_circle_label", lang),
+                line=dict(color="#2563eb", width=2),
+                showlegend=show,
+                hoverinfo="skip",
+            ),
+            row=1,
+            col=col,
+        )
+        fig.add_trace(
+            go.Scattergl(
+                x=px[inside],
+                y=py[inside],
+                mode="markers",
+                name=t("proj2d_safe_label", lang),
+                marker=dict(size=3.5, color="rgba(22,163,74,0.55)"),
+                showlegend=show,
+            ),
+            row=1,
+            col=col,
+        )
+        fig.add_trace(
+            go.Scattergl(
+                x=px[~inside],
+                y=py[~inside],
+                mode="markers",
+                name=t("proj2d_viol_label", lang),
+                marker=dict(size=5.5, color="rgba(220,38,38,0.92)", symbol="x"),
+                showlegend=show,
+            ),
+            row=1,
+            col=col,
+        )
+        fig.update_xaxes(
+            title_text=xl,
+            range=[-1.25, 1.25],
+            gridcolor="rgba(128,140,160,0.20)",
+            zerolinecolor="rgba(128,140,160,0.35)",
+            row=1,
+            col=col,
+        )
+        fig.update_yaxes(
+            title_text=yl,
+            range=[-1.25, 1.25],
+            gridcolor="rgba(128,140,160,0.20)",
+            zerolinecolor="rgba(128,140,160,0.35)",
+            row=1,
+            col=col,
+        )
+
+    fig.update_layout(
+        height=360,
+        margin=dict(l=36, r=16, t=42, b=68),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(orientation="h", yanchor="top", y=-0.24, xanchor="center", x=0.5),
     )
     return fig
 
@@ -737,11 +1099,19 @@ def _detect_possible_ms2(frame: pd.DataFrame, mapping: dict[str, str]) -> tuple[
 
 
 def render_dashboard() -> None:
-    """Streamlit script body: language switch, sidebar controls, and 4 tabs."""
-    st.set_page_config(page_title="RideSafe-Bio", page_icon="🎡", layout="wide")
+    """Streamlit script body: language switch, sidebar controls, and 5-step guided workflow."""
+    st.set_page_config(
+        page_title=f"RideSafe-Bio v{APP_VERSION}",
+        page_icon="🛡️",
+        layout="wide",
+    )
 
     if "lang" not in st.session_state:
         st.session_state["lang"] = "en"
+    if "source_mode" not in st.session_state:
+        st.session_state["source_mode"] = "field"
+    if "device_class" not in st.session_state:
+        st.session_state["device_class"] = "extreme"
 
     with st.sidebar:
         lang = st.radio(
@@ -756,8 +1126,9 @@ def render_dashboard() -> None:
         st.header(t("sidebar_data_source", lang))
         source_mode = st.radio(
             t("sidebar_input", lang),
-            options=("synthetic", "field", "upload"),
+            options=("field", "synthetic", "upload"),
             format_func=lambda m: t(f"source_{m}", lang),
+            key="source_mode",
         )
 
         raw_frame: pd.DataFrame | None = None
@@ -767,7 +1138,7 @@ def render_dashboard() -> None:
             dataset_name = st.selectbox(
                 t("edge_case_dataset", lang), sorted(DATASET_BUILDERS), index=0
             )
-            if st.button(t("btn_generate_load", lang), type="primary"):
+            if st.button(t("btn_generate_load", lang), type="primary", use_container_width=True):
                 DATASET_BUILDERS[dataset_name]("data")
                 st.session_state["loaded_path"] = f"data/{dataset_name}"
                 st.session_state["loaded_dataset_name"] = dataset_name
@@ -781,20 +1152,22 @@ def render_dashboard() -> None:
                 st.caption(t("loaded_caption", lang, name=active_source_name))
         elif source_mode == "field":
             field_options = list(FIELD_DATASETS.keys())
+            default_field = st.session_state.get("loaded_field_name", "Alpine R2")
+            field_idx = field_options.index(default_field) if default_field in field_options else 0
             field_name = st.selectbox(
                 t("field_dataset_label", lang),
                 field_options,
-                index=field_options.index("Lightning R1"),
+                index=field_idx,
                 format_func=lambda k: FIELD_DATASETS[k][1],
             )
-            if st.button(t("btn_load_field", lang), type="primary"):
+            if st.button(t("btn_load_field", lang), type="primary", use_container_width=True):
                 st.session_state["loaded_field_name"] = field_name
                 st.session_state["loaded_mode"] = "field"
                 st.session_state["invert_az"] = True
             if st.session_state.get("loaded_mode") == "field" and "loaded_field_name" in st.session_state:
                 chosen = st.session_state["loaded_field_name"]
                 raw_frame = load_field_dataset(chosen)
-                active_source_name = chosen
+                active_source_name = FIELD_DATASETS[chosen][1] if chosen in FIELD_DATASETS else chosen
                 st.caption(
                     t("loaded_rows_caption", lang, name=chosen, rows=len(raw_frame))
                 )
@@ -815,9 +1188,9 @@ def render_dashboard() -> None:
         device_class = st.selectbox(
             t("device_class_label", lang),
             options=tuple(JERK_LIMITS),
-            index=1,
             format_func=lambda c: t(f"device_class_{c}", lang),
             help=t("device_class_help", lang),
+            key="device_class",
         )
         speed_input = st.number_input(
             t("speed_label", lang),
@@ -853,47 +1226,92 @@ def render_dashboard() -> None:
                 disabled=fs_mode != "manual",
             )
 
+        st.divider()
+        st.caption(t("sidebar_version_note", lang, version=APP_VERSION))
+
+    # Inject unified design-token CSS + Persian RTL CSS when active
+    st.markdown(get_app_css(lang), unsafe_allow_html=True)
     if lang == "fa":
-        # Inject Persian RTL typography, responsive sidebar, and heading alignment CSS
         st.markdown(get_rtl_css(), unsafe_allow_html=True)
 
-    st.title(t("app_title", lang))
-    st.caption(t("app_subtitle", lang))
+    st.markdown(build_header_html(lang), unsafe_allow_html=True)
+    st.markdown(build_stepper_html(lang, has_data=raw_frame is not None), unsafe_allow_html=True)
 
-    if "axis_guide_seen" not in st.session_state:
-        st.session_state["axis_guide_seen"] = True
-        guide_open = True
-    else:
-        guide_open = False
-    with st.expander(t("axis_guide_title", lang), expanded=guide_open):
-        guide_image = load_axis_guide_image()
-        if guide_image is not None:
-            st.image(str(guide_image), width="stretch")
-        else:
-            st.markdown(build_axis_guide_fallback_markdown(lang))
-        st.caption(t("axis_guide_caption", lang))
+    def _quick_load_field(run_key: str) -> None:
+        st.session_state["source_mode"] = "field"
+        st.session_state["loaded_field_name"] = run_key
+        st.session_state["loaded_mode"] = "field"
+        st.session_state["invert_az"] = True
+        st.session_state["device_class"] = "extreme"
+
+    def _quick_load_synth(ds_name: str) -> None:
+        DATASET_BUILDERS[ds_name]("data")
+        st.session_state["source_mode"] = "synthetic"
+        st.session_state["loaded_path"] = f"data/{ds_name}"
+        st.session_state["loaded_dataset_name"] = ds_name
+        st.session_state["loaded_mode"] = "synthetic"
+        st.session_state["invert_az"] = False
+        st.session_state["device_class"] = "extreme"
 
     if raw_frame is None:
-        st.info(t("load_prompt", lang))
+        st.markdown(
+            build_chart_guide_html(t("welcome_title", lang), t("welcome_body", lang), lang=lang),
+            unsafe_allow_html=True,
+        )
+        q1, q2, q3 = st.columns(3)
+        q1.button(
+            t("welcome_quick_alpine", lang),
+            type="primary",
+            use_container_width=True,
+            on_click=_quick_load_field,
+            args=("Alpine R2",),
+        )
+        q2.button(
+            t("welcome_quick_lightning", lang),
+            use_container_width=True,
+            on_click=_quick_load_field,
+            args=("Lightning R1",),
+        )
+        q3.button(
+            t("welcome_quick_3d", lang),
+            use_container_width=True,
+            on_click=_quick_load_synth,
+            args=("data_3d_combined_violation.csv",),
+        )
+
+        with st.expander(t("axis_guide_title", lang), expanded=True):
+            guide_image = load_axis_guide_image()
+            if guide_image is not None:
+                st.image(str(guide_image), width="stretch")
+            else:
+                st.markdown(build_axis_guide_fallback_markdown(lang))
+            st.caption(t("axis_guide_caption", lang))
         return
 
-    tab_titles_i18n = (
-        t("tab_overview", lang),
-        t("tab_overall", lang),
-        t("tab_signal", lang),
-        t("tab_passport", lang),
-    )
-    tab_overview, tab_overall, tab_signal, tab_passport = st.tabs(tab_titles_i18n)
+    # Resolve column mapping before rendering tabs so all 5 steps share one evaluated run
+    none_label = t("col_none", lang)
+    col_list = [none_label] + [str(c) for c in raw_frame.columns]
+    default_map = suggest_default_mapping(list(raw_frame.columns))
 
-    with tab_overview:
+    tab_titles_i18n = (
+        t("tab_setup", lang),
+        t("tab_overall_v2", lang),
+        t("tab_details", lang),
+        t("tab_charts", lang),
+        t("tab_passport_v2", lang),
+    )
+    tab_setup, tab_overall, tab_details, tab_charts, tab_passport = st.tabs(tab_titles_i18n)
+
+    with tab_setup:
+        st.markdown(
+            build_chart_guide_html(t("setup_guide_title", lang), t("setup_guide_body", lang), lang=lang),
+            unsafe_allow_html=True,
+        )
         if raw_frame.attrs.get("headerless_detected"):
             st.info(t("headerless_notice", lang, rows=len(raw_frame)))
 
         st.subheader(t("col_mapping_header", lang))
         st.caption(t("col_mapping_caption", lang))
-        none_label = t("col_none", lang)
-        col_list = [none_label] + [str(c) for c in raw_frame.columns]
-        default_map = suggest_default_mapping(list(raw_frame.columns))
         map_cols = st.columns(4)
         mapping_selection = {}
         for map_col, canonical in zip(map_cols, ("time", "ax", "ay", "az")):
@@ -977,93 +1395,142 @@ def render_dashboard() -> None:
         )
         o4.metric(t("metric_device_class", lang), device_class)
 
-        mapped_str = ", ".join(
-            f"{k} ← {v}" for k, v in metadata["mapped_columns"].items()
-        )
-        st.info(
-            t(
-                "sensor_alignment_info",
-                lang,
-                mapped=mapped_str,
-                inverted=inverted_str,
-                time_base=tb_label,
-            )
-        )
+        with st.expander(t("axis_guide_title", lang), expanded=False):
+            guide_image = load_axis_guide_image()
+            if guide_image is not None:
+                st.image(str(guide_image), width="stretch")
+            else:
+                st.markdown(build_axis_guide_fallback_markdown(lang))
+            st.caption(t("axis_guide_caption", lang))
+
         st.dataframe(
-            filtered.head(12), width="stretch", height=260, hide_index=True
+            filtered.head(12), width="stretch", height=240, hide_index=True
         )
         st.caption(t("preview_caption", lang))
+        st.markdown(build_next_step_html(t("next_to_step_2", lang), lang), unsafe_allow_html=True)
 
     with tab_overall:
-        per_j = jerk_verdict["per_axis"]
-        jerk_key = "jerk_banner_pass" if jerk_verdict["compliant"] else "jerk_banner_fail"
-        jerk_msg = t(
-            jerk_key,
-            lang,
-            axis=jerk_verdict["worst_axis"],
-            max_jerk=jerk_verdict["max_jerk_g_per_s"],
-            jx=per_j["ax"]["max_jerk_g_per_s"],
-            jy=per_j["ay"]["max_jerk_g_per_s"],
-            jz=per_j["az"]["max_jerk_g_per_s"],
-            limit=jerk_verdict["active_limit_g_per_s"],
-            device_class=jerk_verdict["device_class"],
-        )
-        if jerk_verdict["compliant"]:
-            st.success(jerk_msg)
-        else:
-            st.error(jerk_msg)
-
-        dose_ok = dose["dose_compliant"] and dose["recovery_compliant"]
-        dose_banner = t(
-            "dose_banner",
-            lang,
-            status=t("status_pass" if dose_ok else "status_fail", lang),
-            dose=dose["total_dose_g_s"],
-            tol=dose["tolerance_g_s"],
-            rec_status=t("status_ok" if dose["recovery_compliant"] else "status_violated", lang),
-        )
-        if dose_ok:
-            st.success(dose_banner)
-        else:
-            st.error(dose_banner)
-
-        ell_msg = t(
-            "ellipsoid_banner",
-            lang,
-            status=t("status_pass" if combined["compliant"] else "status_fail", lang),
-            max_r3d=combined["max_ratio_3d"],
-            viols=len(combined["triaxial_violations"]),
-            excl=len(combined["excluded_transients"]),
-        )
-        if combined["compliant"]:
-            st.success(ell_msg)
-        else:
-            st.error(ell_msg)
-
-        st.info(
-            t(
-                "rb_banner",
-                lang,
-                rb=assessment.overall_rb,
-                extremity=translate_extremity(assessment.extremity, lang),
-                test_status=t(
-                    "test_required_yes" if assessment.test_required else "test_required_no",
-                    lang,
-                ),
-            )
-        )
-        overall_ok = (
-            jerk_verdict["compliant"]
-            and dose["dose_compliant"]
-            and dose["recovery_compliant"]
-            and combined["compliant"]
+        st.markdown(
+            build_overall_cards_html(results, active_source_name, device_class, lang=lang),
+            unsafe_allow_html=True,
         )
         st.markdown(
-            build_compliance_banner_html(overall_ok, lang=lang),
+            build_chart_guide_html(
+                t("overall_guide_title", lang),
+                t("overall_guide_body", lang),
+                legend_items=[
+                    ("#15803d", t("status_pass", lang)),
+                    ("#b71c1c", t("status_fail", lang)),
+                    ("#6a1b9a", "RB-1 / RB-2 / RB-3 / RB-4"),
+                ],
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        st.markdown(build_next_step_html(t("next_to_step_3", lang), lang), unsafe_allow_html=True)
+
+    with tab_details:
+        st.markdown(
+            build_chart_guide_html(t("details_intro_title", lang), t("details_intro_body", lang), lang=lang),
             unsafe_allow_html=True,
         )
 
-    with tab_signal:
+        # 1. Jerk per-axis breakdown
+        st.subheader(t("details_jerk_title", lang))
+        st.caption(t("details_jerk_what", lang))
+        per_j = jerk_verdict["per_axis"]
+        limit_val = float(jerk_verdict["active_limit_g_per_s"])
+        jerk_rows = []
+        for ax_key in ACCELERATION_COLUMNS:
+            v = per_j[ax_key]
+            jerk_rows.append(
+                {
+                    t("tbl_col_axis", lang): ax_key,
+                    t("tbl_col_peak_jerk", lang): round(float(v["max_jerk_g_per_s"]), 2),
+                    t("tbl_col_limit", lang): limit_val,
+                    t("tbl_col_status", lang): t("status_pass" if v["compliant"] else "status_fail", lang),
+                }
+            )
+        st.dataframe(pd.DataFrame(jerk_rows), width="stretch", hide_index=True)
+
+        # 2. Dose & Recovery breakdown
+        st.subheader(t("details_dose_title", lang))
+        st.caption(t("details_dose_what", lang))
+        d1, d2, d3 = st.columns(3)
+        d1.metric("Dose (g·s)", f"{dose['total_dose_g_s']:.1f} / {dose['tolerance_g_s']:.0f}")
+        d2.metric("Impulses (az)", f"{dose['impulse_count']}")
+        d3.metric(
+            "Recovery (≤ 2.0 g)",
+            t("status_ok" if dose["recovery_compliant"] else "status_violated", lang),
+        )
+
+        # 3. 3D Combined & Traceable Intervals
+        st.subheader(t("details_3d_title", lang))
+        st.caption(t("details_3d_what", lang))
+
+        st.markdown(f"**{t('details_violations_header', lang)}**")
+        viol_rows = []
+        for iv in jerk_verdict["violation_intervals"]:
+            viol_rows.append(
+                {
+                    t("tbl_col_clause", lang): f"§B.5 ({iv.get('axis', jerk_verdict['axis'])})",
+                    t("tbl_col_start", lang): round(float(iv["start_s"]), 2),
+                    t("tbl_col_end", lang): round(float(iv["end_s"]), 2),
+                    t("tbl_col_duration", lang): round(float(iv["end_s"] - iv["start_s"]), 3),
+                    t("tbl_col_peak_val", lang): f"{iv['peak_jerk_g_per_s']:.2f} g/s",
+                }
+            )
+        for iv in combined["triaxial_violations"]:
+            viol_rows.append(
+                {
+                    t("tbl_col_clause", lang): "§B.6 (3D)",
+                    t("tbl_col_start", lang): round(float(iv["start_s"]), 2),
+                    t("tbl_col_end", lang): round(float(iv["end_s"]), 2),
+                    t("tbl_col_duration", lang): round(float(iv["duration_s"]), 3),
+                    t("tbl_col_peak_val", lang): f"R_3D = {iv['peak_ratio']:.3f}",
+                }
+            )
+        if viol_rows:
+            st.dataframe(pd.DataFrame(viol_rows), width="stretch", hide_index=True)
+        else:
+            st.success(t("details_no_violations", lang))
+
+        st.markdown(f"**{t('details_exempt_header', lang)}**")
+        excl_rows = [
+            {
+                t("tbl_col_clause", lang): "§B.16 (< 0.2 s)",
+                t("tbl_col_start", lang): round(float(iv["start_s"]), 2),
+                t("tbl_col_end", lang): round(float(iv["end_s"]), 2),
+                t("tbl_col_duration", lang): round(float(iv["duration_s"]), 3),
+                t("tbl_col_peak_val", lang): f"R_3D = {iv['peak_ratio']:.3f}",
+            }
+            for iv in combined["excluded_transients"]
+        ]
+        if excl_rows:
+            st.dataframe(pd.DataFrame(excl_rows), width="stretch", hide_index=True)
+        else:
+            st.caption(t("details_no_exempt", lang))
+
+        st.markdown(build_next_step_html(t("next_to_step_4", lang), lang), unsafe_allow_html=True)
+
+    with tab_charts:
+        # 4A. Filtered 3-axis time-series
+        st.subheader(t("ts_section_title", lang))
+        st.markdown(
+            build_chart_guide_html(
+                t("guide_how_to_read", lang),
+                t("ts_guide_body", lang),
+                legend_items=[
+                    ("#1f77b4", "ax"),
+                    ("#2ca02c", "ay"),
+                    ("#9467bd", "az"),
+                    ("#64748b", t("legend_safe_zone", lang)),
+                    ("#d62728", t("legend_violation_zone", lang)),
+                ],
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
         m1, m2, m3, m4 = st.columns(4)
         m1.metric(t("metric_peak_ax", lang), f"{filtered['ax'].abs().max():.2f} g")
         m2.metric(t("metric_peak_ay", lang), f"{filtered['ay'].abs().max():.2f} g")
@@ -1078,28 +1545,75 @@ def render_dashboard() -> None:
         )
         st.caption(t("ts_caption", lang))
 
-    with tab_passport:
-        col_3d, col_passport = st.columns([1.1, 0.9])
-        with col_3d:
-            st.plotly_chart(
-                plot_3d_ellipsoid(filtered, combined, lang=lang),
-                width="stretch",
-            )
-            ratios_arr = combined["sample_ratios"]["ratio_3d"].to_numpy(dtype=float)
-            ref_idx = int(np.argmax(ratios_arr)) if ratios_arr.size else 0
-            st.caption(
-                t(
-                    "ellipsoid_caption",
-                    lang,
-                    max_r3d=combined["max_ratio_3d"],
-                    t_peak=float(filtered[TIME_COLUMN].iloc[ref_idx]),
-                    ax_adm=float(combined["adm_x"][ref_idx]),
-                    ay_adm=float(combined["adm_y"][ref_idx]),
-                    az_adm=float(combined["adm_z"][ref_idx]),
-                )
-            )
+        st.divider()
 
-        with col_passport:
+        # 4B. 3D Combined Acceleration Ellipsoid with dedicated plain-language guide & summary bar
+        st.subheader(t("ellipsoid_section_title", lang))
+        st.markdown(
+            build_chart_guide_html(
+                t("ellipsoid_guide_title", lang),
+                t("ellipsoid_guide_body", lang),
+                legend_items=[
+                    ("#2563eb", t("ellipsoid_envelope", lang)),
+                    ("#16a34a", t("ellipsoid_inside", lang)),
+                    ("#dc2626", t("ellipsoid_outside", lang)),
+                ],
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        st.markdown(
+            build_ellipsoid_summary_html(filtered, combined, lang=lang),
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(
+            plot_3d_ellipsoid(filtered, combined, lang=lang),
+            width="stretch",
+        )
+        ratios_arr = combined["sample_ratios"]["ratio_3d"].to_numpy(dtype=float)
+        ref_idx = int(np.argmax(ratios_arr)) if ratios_arr.size else 0
+        st.caption(
+            t(
+                "ellipsoid_caption",
+                lang,
+                max_r3d=combined["max_ratio_3d"],
+                t_peak=float(filtered[TIME_COLUMN].iloc[ref_idx]),
+                ax_adm=float(combined["adm_x"][ref_idx]),
+                ay_adm=float(combined["adm_y"][ref_idx]),
+                az_adm=float(combined["adm_z"][ref_idx]),
+            )
+        )
+
+        st.divider()
+
+        # 4C. Companion 2D Pairwise Projections (XY / XZ / YZ)
+        st.subheader(t("proj2d_section_title", lang))
+        st.markdown(
+            build_chart_guide_html(
+                t("guide_how_to_read", lang),
+                t("proj2d_guide_body", lang),
+                legend_items=[
+                    ("#2563eb", t("proj2d_circle_label", lang)),
+                    ("#16a34a", t("proj2d_safe_label", lang)),
+                    ("#dc2626", t("proj2d_viol_label", lang)),
+                ],
+                lang=lang,
+            ),
+            unsafe_allow_html=True,
+        )
+        st.plotly_chart(
+            plot_2d_projections(filtered, combined, lang=lang),
+            width="stretch",
+        )
+        st.markdown(build_next_step_html(t("next_to_step_5", lang), lang), unsafe_allow_html=True)
+
+    with tab_passport:
+        st.markdown(
+            build_chart_guide_html(t("passport_guide_title", lang), t("passport_guide_body", lang), lang=lang),
+            unsafe_allow_html=True,
+        )
+        col_rb, col_rest = st.columns([0.95, 1.05])
+        with col_rb:
             st.markdown(
                 build_risk_badge_html(
                     assessment.overall_rb,
@@ -1117,23 +1631,6 @@ def render_dashboard() -> None:
                 hide_index=True,
             )
 
-            active_rules = [r for r in assessment.restraints if r["met"]]
-            st.markdown(
-                t(
-                    "restraints_header",
-                    lang,
-                    active=len(active_rules),
-                    total=len(assessment.restraints),
-                )
-            )
-            for rule in active_rules:
-                req_text = translate_restraint(rule["requirement"], lang)
-                st.markdown(
-                    f"🟠 **{req_text}** (`{rule['condition']}`, `{rule['clause']}`)"
-                )
-            if not active_rules:
-                st.caption(t("restraints_none", lang))
-
             st.markdown(t("export_header", lang))
             json_report = build_report(results, lang=lang)
             text_report = build_text_report(
@@ -1146,13 +1643,32 @@ def render_dashboard() -> None:
                 data=json.dumps(json_report, indent=2, ensure_ascii=False).encode("utf-8"),
                 file_name=f"{stem}_{lang}.json",
                 mime="application/json",
+                use_container_width=True,
             )
             dl2.download_button(
                 t("btn_download_text", lang),
                 data=text_report.encode("utf-8"),
                 file_name=f"{stem}_{lang}.txt",
                 mime="text/plain",
+                use_container_width=True,
             )
+
+        with col_rest:
+            active_rules = [r for r in assessment.restraints if r["met"]]
+            st.markdown(
+                t(
+                    "restraints_header",
+                    lang,
+                    active=len(active_rules),
+                    total=len(assessment.restraints),
+                )
+            )
+            st.markdown(
+                build_restraint_checklist_html(assessment.restraints, lang=lang),
+                unsafe_allow_html=True,
+            )
+            if not active_rules:
+                st.caption(t("restraints_none", lang))
 
 
 if __name__ == "__main__":
