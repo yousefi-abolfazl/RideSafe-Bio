@@ -277,26 +277,6 @@ def build_header_html(lang: str = "en") -> str:
     )
 
 
-def build_stepper_html(lang: str = "en", has_data: bool = False) -> str:
-    """5-step inspection workflow progress rail."""
-    steps = [
-        ("1", t("step_1_short", lang), True),
-        ("2", t("step_2_short", lang), has_data),
-        ("3", t("step_3_short", lang), has_data),
-        ("4", t("step_4_short", lang), has_data),
-        ("5", t("step_5_short", lang), has_data),
-    ]
-    pills = []
-    for num, label, ready in steps:
-        cls = "rs-step-pill is-ready" if ready else "rs-step-pill"
-        clean_label = label.split(". ", 1)[-1] if ". " in label else label
-        pills.append(
-            f'<div class="{cls}"><span class="rs-step-dot">{num}</span>'
-            f'<span>{clean_label}</span></div>'
-        )
-    return f'<div class="rs-stepper" aria-label="{t("stepper_label", lang)}">{"".join(pills)}</div>'
-
-
 def build_chart_guide_html(
     title: str,
     body: str,
@@ -1235,7 +1215,6 @@ def render_dashboard() -> None:
         st.markdown(get_rtl_css(), unsafe_allow_html=True)
 
     st.markdown(build_header_html(lang), unsafe_allow_html=True)
-    st.markdown(build_stepper_html(lang, has_data=raw_frame is not None), unsafe_allow_html=True)
 
     def _quick_load_field(run_key: str) -> None:
         st.session_state["source_mode"] = "field"

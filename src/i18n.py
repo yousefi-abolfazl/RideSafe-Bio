@@ -909,49 +909,6 @@ html, body, .stApp {{
     direction: ltr;
 }}
 
-/* 5-Step Workflow Progress Rail */
-.rs-stepper {{
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 8px;
-    margin: 0 0 14px 0;
-    direction: {dir_val};
-}}
-.rs-step-pill {{
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 10px;
-    border-radius: var(--rs-radius-sm);
-    border: 1px solid var(--rs-border);
-    background: var(--rs-surface);
-    color: var(--rs-text);
-    font-size: 0.80rem;
-    font-weight: 600;
-    line-height: 1.25;
-}}
-.rs-step-pill.is-ready {{
-    border-color: rgba(3, 105, 161, 0.35);
-    background: var(--rs-info-bg);
-}}
-.rs-step-dot {{
-    flex: 0 0 22px;
-    height: 22px;
-    border-radius: 999px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 0.74rem;
-    font-weight: 700;
-    font-family: var(--rs-mono);
-    background: rgba(128, 140, 160, 0.22);
-    color: var(--rs-text);
-}}
-.rs-step-pill.is-ready .rs-step-dot {{
-    background: #0369a1;
-    color: #ffffff;
-}}
-
 /* Overall Safety Check — 4 Equal-Height Cards (4x1 desktop, 2x2 mobile) */
 .rs-card-grid {{
     display: grid;
@@ -1240,10 +1197,6 @@ html, body, .stApp {{
 @media (max-width: 768px) {{
     .rs-header-title {{
         font-size: 1.32rem;
-    }}
-    .rs-stepper {{
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
     }}
     .rs-card-grid {{
         grid-template-columns: repeat(2, minmax(0, 1fr));
