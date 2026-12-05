@@ -797,7 +797,7 @@ def plot_3d_ellipsoid(
             z=az[inside],
             mode="markers",
             name=t("ellipsoid_inside", lang),
-            marker=dict(size=2.8, color="rgba(22,163,74,0.68)", colorbar=None),
+            marker=dict(size=3.2, color="rgba(21,128,61,0.82)", colorbar=None),
         )
     )
     fig.add_trace(
@@ -807,7 +807,7 @@ def plot_3d_ellipsoid(
             z=az[~inside],
             mode="markers",
             name=t("ellipsoid_outside", lang),
-            marker=dict(size=4.2, color="rgba(220,38,38,0.92)", symbol="x"),
+            marker=dict(size=4.8, color="rgba(220,38,38,0.95)", symbol="x"),
         )
     )
 
@@ -819,41 +819,89 @@ def plot_3d_ellipsoid(
     scale_y = float(adm_y[ref_idx])
     scale_z = float(adm_z[ref_idx])
 
-    u = np.linspace(0, 2 * np.pi, 36)
-    v = np.linspace(0, np.pi, 18)
+    # Parametric ellipsoid with explicit outward-facing triangles for smooth 3D Phong shading
+    nu, nv = 48, 24
+    u = np.linspace(0.0, 2.0 * np.pi, nu, endpoint=False)
+    v = np.linspace(0.0, np.pi, nv)
     xs = scale_x * np.outer(np.cos(u), np.sin(v))
     ys = scale_y * np.outer(np.sin(u), np.sin(v))
     zs = scale_z * np.outer(np.ones_like(u), np.cos(v))
+
+    iu = np.arange(nu)
+    iv = np.arange(nv - 1)
+    u0, v0 = np.meshgrid(iu, iv, indexing="ij")
+    u1 = (u0 + 1) % nu
+    v1 = v0 + 1
+    p00 = (u0 * nv + v0).ravel()
+    p10 = (u1 * nv + v0).ravel()
+    p01 = (u0 * nv + v1).ravel()
+    p11 = (u1 * nv + v1).ravel()
+    tri_i = np.concatenate([p00, p10])
+    tri_j = np.concatenate([p10, p11])
+    tri_k = np.concatenate([p01, p01])
+
     fig.add_trace(
         go.Mesh3d(
             x=xs.ravel(),
             y=ys.ravel(),
             z=zs.ravel(),
-            alphahull=0,
-            opacity=0.20,
-            color="#2563eb",
+            i=tri_i,
+            j=tri_j,
+            k=tri_k,
+            intensity=zs.ravel(),
+            colorscale=[[0.0, "#1d4ed8"], [0.5, "#3b82f6"], [1.0, "#93c5fd"]],
+            showscale=False,
+            flatshading=False,
+            opacity=0.28,
+            lighting=dict(
+                ambient=0.45,
+                diffuse=0.85,
+                specular=0.48,
+                roughness=0.38,
+                fresnel=0.60,
+            ),
+            lightposition=dict(x=120, y=160, z=220),
             name=t("ellipsoid_envelope", lang),
             hoverinfo="name",
         )
     )
-    axis_style = dict(
-        backgroundcolor="rgba(0,0,0,0)",
-        gridcolor="rgba(128,140,160,0.28)",
-        zerolinecolor="rgba(128,140,160,0.45)",
-    )
+
+    lim_x = max(scale_x, float(np.max(np.abs(ax))) if ax.size else 1.0) * 1.08
+    lim_y = max(scale_y, float(np.max(np.abs(ay))) if ay.size else 1.0) * 1.08
+    lim_z = max(scale_z, float(np.max(np.abs(az))) if az.size else 1.0) * 1.08
+
+    def _axis_cfg(title_txt: str, lim: float) -> dict:
+        dtick = 1.0 if lim <= 2.6 else (2.0 if lim <= 6.8 else None)
+        cfg = dict(
+            title=dict(text=title_txt, font=dict(size=14)),
+            range=[-lim, lim],
+            tickfont=dict(size=12),
+            backgroundcolor="rgba(0,0,0,0)",
+            gridcolor="rgba(128,140,160,0.32)",
+            zerolinecolor="rgba(100,116,139,0.55)",
+            showspikes=False,
+        )
+        if dtick is not None:
+            cfg["dtick"] = dtick
+        else:
+            cfg["nticks"] = 5
+        return cfg
+
     fig.update_layout(
         scene=dict(
-            xaxis=dict(title="ax (g)", **axis_style),
-            yaxis=dict(title="ay (g)", **axis_style),
-            zaxis=dict(title="az (g)", **axis_style),
+            xaxis=_axis_cfg("ax (g)", lim_x),
+            yaxis=_axis_cfg("ay (g)", lim_y),
+            zaxis=_axis_cfg("az (g)", lim_z),
+            aspectmode="cube",
             bgcolor="rgba(0,0,0,0)",
             camera=dict(
-                eye=dict(x=1.80, y=-1.75, z=0.95),
-                center=dict(x=0.0, y=0.0, z=-0.04),
+                eye=dict(x=1.55, y=-1.55, z=1.05),
+                up=dict(x=0.0, y=0.0, z=1.0),
+                center=dict(x=0.0, y=0.0, z=-0.03),
             ),
         ),
-        height=500,
-        margin=dict(l=0, r=0, t=12, b=8),
+        height=520,
+        margin=dict(l=4, r=4, t=12, b=8),
         paper_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="top", y=0.99, xanchor="left", x=0),
     )
