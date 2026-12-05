@@ -847,10 +847,13 @@ def plot_3d_ellipsoid(
             yaxis=dict(title="ay (g)", **axis_style),
             zaxis=dict(title="az (g)", **axis_style),
             bgcolor="rgba(0,0,0,0)",
-            camera=dict(eye=dict(x=1.55, y=1.55, z=1.12)),
+            camera=dict(
+                eye=dict(x=1.80, y=-1.75, z=0.95),
+                center=dict(x=0.0, y=0.0, z=-0.04),
+            ),
         ),
-        height=470,
-        margin=dict(l=0, r=0, t=12, b=0),
+        height=500,
+        margin=dict(l=0, r=0, t=12, b=8),
         paper_bgcolor="rgba(0,0,0,0)",
         legend=dict(orientation="h", yanchor="top", y=0.99, xanchor="left", x=0),
     )
