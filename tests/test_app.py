@@ -480,14 +480,18 @@ def test_dashboard_tab_structure():
 
 def test_v2_ui_helpers_cards_summary_2d_and_css(safe_results):
     from app import (
-        APP_VERSION,
         build_ellipsoid_summary_html,
+        build_header_html,
         build_overall_cards_html,
         plot_2d_projections,
     )
-    from src.i18n import get_app_css
+    from src.i18n import get_app_css, t
 
-    assert APP_VERSION == "2.0.0"
+    for code in ("en", "fa"):
+        hdr = build_header_html(code)
+        assert "rs-version-chip" not in hdr
+        assert "2.0" not in hdr
+        assert "2.0" not in t("sidebar_version_note", code)
 
     cards_en = build_overall_cards_html(safe_results, "data_safe_family.csv", "family", lang="en")
     assert "rs-card-grid" in cards_en

@@ -335,7 +335,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "Confirm that timestamps use the MCU hardware counter (1 ms ticks, immune to USB-serial jitter), "
             "verify unit scale (g vs. m/s²) and seat mounting polarity using the axis diagram below, then proceed to Step 2."
         ),
-        "sidebar_version_note": "RideSafe-Bio {version} · ISO/CD 17929",
+        "sidebar_version_note": "RideSafe-Bio · ISO/CD 17929",
     },
     "fa": {
         "app_title": "🎡 RideSafe-Bio — ارزیابی ایمنی شتاب وسایل شهربازی",
@@ -650,7 +650,7 @@ TRANSLATIONS: dict[str, dict[str, str]] = {
             "اطمینان حاصل کنید مبنای زمانی شمارنده سخت‌افزاری MCU (گام‌های 1 ms بدون جیتر سریال) است، واحد شتاب (g یا m/s²) "
             "و جهت نصب حسگر را با راهنمای محورها تطبیق دهید و سپس به گام ۲ بروید."
         ),
-        "sidebar_version_note": "RideSafe-Bio نسخه {version} · ISO/CD 17929",
+        "sidebar_version_note": "RideSafe-Bio · ISO/CD 17929",
     },
 }
 

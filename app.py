@@ -266,13 +266,11 @@ def build_compliance_banner_html(
 
 
 def build_header_html(lang: str = "en") -> str:
-    """Workspace header bar with brand name, ISO tagline, and version badge."""
-    ver = t("version_badge", lang, version=APP_VERSION)
+    """Workspace header bar with brand name and ISO tagline."""
     return (
         '<div class="rs-header">'
         f'<div><h1 class="rs-header-title">{t("app_brand", lang)}</h1>'
         f'<p class="rs-header-sub">{t("app_tagline", lang)}</p></div>'
-        f'<span class="rs-version-chip">{ver}</span>'
         '</div>'
     )
 
@@ -1132,7 +1130,7 @@ def _detect_possible_ms2(frame: pd.DataFrame, mapping: dict[str, str]) -> tuple[
 def render_dashboard() -> None:
     """Streamlit script body: language switch, sidebar controls, and 5-step guided workflow."""
     st.set_page_config(
-        page_title=f"RideSafe-Bio v{APP_VERSION}",
+        page_title="RideSafe-Bio",
         page_icon="🛡️",
         layout="wide",
     )
@@ -1258,7 +1256,7 @@ def render_dashboard() -> None:
             )
 
         st.divider()
-        st.caption(t("sidebar_version_note", lang, version=APP_VERSION))
+        st.caption(t("sidebar_version_note", lang))
 
     # Inject unified design-token CSS + Persian RTL CSS when active
     st.markdown(get_app_css(lang), unsafe_allow_html=True)
